@@ -1,0 +1,6 @@
+[submodule "panda-admin"]
+	path = panda-admin
+	url = https://github.com/Frosty-Lunar/panda-admin.git
+[submodule "panda-boot"]
+	path = panda-boot
+	url = https://github.com/Frosty-Lunar/panda-boot.git
