@@ -1,56 +1,58 @@
-# Repository Guidelines
+# Panda 开发指南
 
-## Project Overview
+## 工作区
 
-Panda 是后台管理系统：`panda-admin/` 是 Vue 管理端，`panda-boot/` 是 Spring Boot 模块化后端，覆盖用户、权限、字典、日志、文件和任务管理。两端分别构建，无根级构建命令。`panda-example/` 仅供参考；不要把示例的模块名、端口、数据库或构建命令当成本项目约定，也不要默认修改它。
+- `panda-admin/` 和 `panda-boot/` 是独立的 Git 子模块。构建和检查分别在各子模块目录执行。改动前检查对应仓库的状态和差异，保留已有改动。
+- `panda-example/` 供参考。Panda 的模块、接口、端口和命令以当前子模块的源码及配置为准。
 
-## Architecture & Data Flow
+## 管理端
 
-- 前端从 `panda-admin/src/main.ts` 进入 `bootstrap.ts`，安装 Pinia、i18n、适配器和路由。认证 store 保存会话状态；路由守卫根据后端菜单生成可访问路由，前端权限码只控制界面，不能代替服务端鉴权。
-- 页面 → `src/api/` 类型化接口 → `src/api/request.ts` 拼接 `/api/system` → Vite 去掉 `/api` → Spring MVC `/system/**`。普通 JSON 请求只在 `CommonResult.code === 0` 时解包 `data`；文件下载使用 Blob 响应，不套普通成功数据的解包。共享客户端处理 HTTP 401 的并发刷新与重放，业务页面不要再实现一套。
-- 后端由 `panda-bootstrap` 装配。Controller 使用 `StpSystem` 对应的权限检查，校验 DTO 后委托 Service；Service 负责业务规则、事务和查询，Mapper 通过 MyBatis-Flex 访问 MySQL。跨域通过窄契约（如 `LogAnalyticsApi`），不引用其他域的 Mapper 或实现类。
-- 示例：`panda-admin/src/api/system/user.ts` 发出 `/users/page` 请求，`SystemUserController` 接收 `POST /system/users/page`；同步修改请求 DTO、响应 VO 和前端类型，分页保持 `pageNo`/`pageSize` 与 `{ records, total }` 契约。
+管理端使用 Vue 3、TypeScript 和 pnpm Workspace。Node.js 和 pnpm 版本以 [package.json](panda-admin/package.json) 的 `engines` 为准，当前要求 Node.js `>=24.0.0 <25` 和 pnpm `>=12.3.4 <13`。
 
-## Key Directories
-
-| 路径 | 从这里开始 |
+| 路径 | 职责 |
 | --- | --- |
-| `panda-admin/src/views/system/`、`panda-admin/src/api/system/` | 管理页面与接口；`role/` 和 `user/` 可参考现有 CRUD。 |
-| `panda-admin/src/store/`、`panda-admin/src/router/`、`panda-admin/src/lib/` | 会话与导航、共享表单/请求/UI、主题和皮肤。 |
-| `panda-boot/panda-modules/` | `panda-system-core`、`panda-log-api`/`panda-log-core`、`panda-file`、`panda-job`；按职责归属修改。 |
-| `panda-boot/panda-common/`、`panda-boot/panda-infrastructure/` | 公共类型与工具、共享 Web/安全/缓存等框架集成。 |
-| `panda-boot/panda-bootstrap/` | 启动、应用配置、Flyway 迁移、测试与可执行 JAR。 |
+| [apps/admin/](panda-admin/apps/admin/) | 宿主应用。入口在 `src/main.ts`，页面在 `src/views/`。宿主 CRUD 可参考 `src/views/(workspace)/system/position/`。 |
+| [packages/framework/](panda-admin/packages/framework/) | 共享业务组件、路由、认证、请求客户端和系统 API。请求入口为 `src/service/request.ts`，系统 API 在 `src/service/api/system/`。 |
+| [packages/ui/](panda-admin/packages/ui/) | 共享 UI 基础组件。 |
+| [plugins/](panda-admin/plugins/) | 独立业务插件。插件页面和业务接口就近维护。 |
 
-## Development Commands
+列表和表单优先复用现有 shadcn-vue 组件、TanStack Table 及共享组合式函数。界面文案同步维护中英文。页面、表格、权限引用及生成文件的细则见 [前端 AGENTS.md](panda-admin/AGENTS.md)。
 
-| 工作目录 | 操作 | 命令 |
-| --- | --- | --- |
-| `panda-admin/` | 安装、开发 | `pnpm install --frozen-lockfile`，然后 `pnpm dev`（默认 5999） |
-| `panda-admin/` | 构建、检查 | `pnpm build`（输出 `dist/`）、`pnpm typecheck`、`pnpm lint` |
-| `panda-admin/` | 单测、皮肤预览 | `pnpm test:unit`、`pnpm dev:skin-lab` |
-| `panda-boot/` | 打包 | `mvn -pl panda-bootstrap -am clean package`（默认运行测试） |
-| `panda-boot/` | 启动 | `java -jar panda-bootstrap/target/panda-bootstrap-0.0.1-SNAPSHOT.jar`（默认 8888） |
+在 `panda-admin/` 运行以下命令。
 
-## Code Conventions & Common Patterns
+| 操作 | 命令 |
+| --- | --- |
+| 安装依赖 | `pnpm install --frozen-lockfile` |
+| 启动开发服务 | `pnpm dev`（宿主默认端口 `3200`） |
+| 类型检查 | `pnpm typecheck` |
+| 代码检查 | `pnpm lint` |
+| 构建 | `pnpm build`（含类型检查，宿主产物位于 `dist/`） |
 
-- 前端优先沿用 TypeScript 与 Vue Composition API。页面组合共享表格与表单适配器；参考角色页面的 `index.vue`、`data.ts` 和 `modules/form.vue` 分工。保持 API 类型在 `src/api/`、权限码在 `src/views/system/shared/permission-codes.ts`，界面文案经 i18n。用 ESLint/Oxfmt 现有规则，避免全项目格式化无关文件。
-- 后端使用 `com.panda` 根包，按领域组织，沿用构造器注入。普通 CRUD 用 MyBatis-Flex API；复杂或数据库特定 SQL 使用同包 Mapper XML，并维护参数绑定契约。业务错误沿用 `GlobalExceptionHandler` 和 `CommonResult`；保留 HTTP 401（认证）与 403（权限）的区别。
-- Flyway 迁移位于 bootstrap 的 `src/main/resources/db/migration/`。添加更高版本的迁移，不改已应用的脚本。菜单/权限变更同时核对后端注解、迁移和前端权限码。
+## 后端
 
-## Important Files
+后端使用 Maven、JDK 27 toolchain、Spring Boot 和 MyBatis-Flex。启动、应用配置、测试和 Flyway 迁移集中在 [panda-bootstrap](panda-boot/panda-bootstrap/)。通用类型与工具归 `panda-common`，框架集成归 `panda-infrastructure`，系统、日志、文件和任务代码归 [panda-modules](panda-boot/panda-modules/) 下的对应领域。模块职责和依赖方向见 [ARCHITECTURE.md](panda-boot/ARCHITECTURE.md)。
 
-- `panda-admin/package.json`、`panda-admin/vite.config.ts`、`panda-admin/vitest.config.ts`：脚本、开发代理和测试配置；测试沿用 Vite 的别名配置。
-- `panda-admin/src/api/request.ts`、`panda-admin/src/router/guard.ts`：请求契约与导航入口；主题与皮肤见 `panda-admin/README.md`。
-- `panda-boot/pom.xml`、`panda-boot/panda-bootstrap/src/main/java/com/panda/PandaBootApplication.java`：Maven reactor 和后端入口。
-- `panda-boot/panda-bootstrap/src/main/resources/application.yaml`、同目录 `application-local.yaml`：基础及本地配置。模块边界与依赖方向见 `panda-boot/ARCHITECTURE.md`。
+- Controller 按 `StpSystem` 登录体系校验权限和请求 DTO。Service 承担业务规则、事务和查询。普通 CRUD 使用 MyBatis-Flex，复杂 SQL 放在与 Mapper 接口同包同名的 XML，并保持参数绑定一致。
+- 跨域调用通过 API 模块的契约，例如 `LogAnalyticsApi`。业务错误沿用 `GlobalExceptionHandler` 和 `CommonResult`。HTTP 401 表示认证失败，HTTP 403 表示权限不足。
+- 数据库变更新增版本更高的 [Flyway 迁移](panda-boot/panda-bootstrap/src/main/resources/db/migration/)，保留已应用脚本。菜单和权限变更一并核对后端注解、Flyway 种子和前端引用。
 
-## Runtime/Tooling Preferences
+在 `panda-boot/` 运行以下命令。
 
-- 前端用 Node.js `26.14.0`（引擎 `^26.14.0`）和 pnpm `12.26.0`（manifest pin）；不用 npm 或 Bun 替代 lockfile 对应工具。默认开发模式不启用 mock：`/api` 去前缀转发到 `localhost:8888`，`/ws` 原样转发。生产部署需单独配置转发；旧 Docker helper 仍引用不适用的 workspace 路径，不作为当前构建入口。
-- 后端用 Maven 与 JDK 27 toolchain，从 `panda-boot/` 启动。默认 `local` 使用 MySQL（`localhost:3306/panda`）及 Redis（`127.0.0.1:6379`）。启动会执行 Flyway；使用专用开发库，并先准备兼容的基础 schema，现有迁移不是空库完整安装脚本。
+| 操作 | 命令 |
+| --- | --- |
+| 打包并运行测试 | `mvn -pl panda-bootstrap -am clean package` |
+| 启动 | `java -jar panda-bootstrap/target/panda-bootstrap-0.0.1-SNAPSHOT.jar`（默认端口 `8888`） |
+| 定向验证模块依赖、接口路由和 Mapper | `mvn -pl panda-bootstrap -am "-Dtest=ModuleDependencyTest,SystemControllerRouteTest,MapperXmlContractTest" "-Dsurefire.failIfNoSpecifiedTests=false" test` |
 
-## Testing & QA
+默认使用 `local` profile。启动前为 MySQL 和 Redis 准备本地配置和专用开发实例。应用启动会执行 Flyway，开发库须先具备与当前迁移兼容的基础 schema。
 
-- 前端使用 Vitest + Happy DOM；优先运行改动涉及的 `*.test.ts`，例如 `pnpm test:unit src/api/system/user.test.ts`。浏览器交互变更另验证实际页面。
-- 后端测试集中在 `panda-bootstrap`，使用 JUnit、Spring Boot Test 和 ArchUnit。定向示例：`mvn -pl panda-bootstrap -am "-Dtest=ModuleDependencyTest,SystemControllerRouteTest,MapperXmlContractTest" "-Dsurefire.failIfNoSpecifiedTests=false" test`。`-am` 构建依赖模块；用 Surefire 报告确认所选测试确实执行。Mapper XML 契约测试不连接 MySQL；需要外部服务的集成测试使用专用测试实例，Redis opt-in 测试需显式开启。
-- 两端均未配置数字覆盖率门槛。优先验证改动涉及的行为和契约，不把构建成功视为功能验证。
+## 前后端联调
+
+- Vite 根据 `VITE_APP_BASE_API`（通常为 `/api`）匹配并去掉前缀，再转发到 `VITE_APP_BASE_URL`。联调 Panda 后端时确认目标为 `http://127.0.0.1:8888`，本机覆盖写在 `panda-admin/apps/admin/.env.development.local`。生产部署按实际部署路径配置转发。
+- 对接每个接口时，核对前端 API 方法、Spring MVC 路由、权限码、请求 DTO 与响应 VO。例如当前用户列表前端调用 `POST /sys/user/page`，Panda 后端提供 `POST /system/users/page`。前端共享分页类型使用 `data` 保存列表。Panda 分页请求使用 `pageNo` 和 `pageSize`，响应使用 `{ records, total }`。对接时在对应 API 边界处理路径和数据结构差异。
+- 普通 JSON 由共享请求客户端在 `CommonResult.code === 0` 时解包 `data`，下载走 Blob 接口。认证失败后的刷新和重放沿用共享客户端。界面权限用于控制操作显示，访问授权由后端校验。
+
+## 验证
+
+- 前端按影响范围执行类型检查、代码检查和构建，界面交互按 [前端 AGENTS.md](panda-admin/AGENTS.md) 的约定验证实际页面。
+- 后端优先执行涉及的行为或契约测试，并检查 `panda-bootstrap/target/surefire-reports/` 确认所选测试执行。Mapper XML 契约测试可离线运行。需要外部服务的集成测试使用专用实例，Redis 集成测试通过 `-Dpanda.redis.integration.enabled=true` 显式启用。
